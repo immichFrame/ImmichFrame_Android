@@ -125,6 +125,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private var isFrameInactive: Boolean? = null
+    // Set when the Active Times schedule puts the frame to sleep, cleared when it wakes. Persisted
+    // so a wake after the process was killed overnight still knows the schedule locked the device.
+    private val prefScheduleSlept = "activeTimesSleeping"
     private var isManualOverride = false
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -994,23 +997,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setFrameActive(active: Boolean) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
         if (active) {
+            // Only a wake from the schedule's own sleep (which locked the device) needs to get past
+            // the keyguard. A plain start must not touch it: see showOverKeyguard().
+            val wakingFromScheduleSleep =
+                isFrameInactive == true || prefs.getBoolean(prefScheduleSlept, false)
             isFrameInactive = false
+            prefs.edit().putBoolean(prefScheduleSlept, false).apply()
             cancelWakeAlarm()
-            // Power the screen back on and show over the keyguard
+            // Power the screen back on
             wakeScreen()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                setShowWhenLocked(true)
                 setTurnScreenOn(true)
-                val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-                keyguardManager.requestDismissKeyguard(this, null)
             }
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                         or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                        or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                        or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
             )
+            if (wakingFromScheduleSleep) {
+                showOverKeyguard()
+            }
             val lp = window.attributes
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             window.attributes = lp
@@ -1028,6 +1035,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             isFrameInactive = true
+            prefs.edit().putBoolean(prefScheduleSlept, true).apply()
             // Stop refreshing content while inactive
             stopVideo()
             stopImageTimer()
@@ -1084,18 +1092,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun showFrameTemporarily() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
             setTurnScreenOn(true)
-            val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-            keyguardManager.requestDismissKeyguard(this, null)
         }
         // Show over the keyguard but do NOT add FLAG_KEEP_SCREEN_ON, so the device's normal
         // screen timeout still applies and the schedule resumes once the screen turns off.
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                    or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                    or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-        )
+        window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        showOverKeyguard()
         val lp = window.attributes
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
@@ -1111,6 +1113,29 @@ class MainActivity : AppCompatActivity() {
         } else {
             loadSettings()
         }
+    }
+
+    /**
+     * Show over (and ask to dismiss) the keyguard. Only call this after the Active Times schedule
+     * has put the device to sleep, never on a plain start.
+     *
+     * At boot the window manager assumes the keyguard is showing until SystemUI's keyguard service
+     * connects, so a show-when-locked window marks it "occluded" and SystemUI is handed that state
+     * the moment it connects. On some Android 8.1 builds (Rockchip RK3326 Frameo frames) that
+     * arrives before SystemUI's StatusBar exists: StatusBarKeyguardViewManager.setOccluded throws
+     * an NPE, SystemUI crash-loops on every restart, and a "System UI has stopped" dialog with no
+     * buttons stays on screen (#68). v49 never touched the keyguard and did not crash.
+     */
+    private fun showOverKeyguard() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+            keyguardManager.requestDismissKeyguard(this, null)
+        }
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                    or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+        )
     }
 
     private fun wakeScreen() {
