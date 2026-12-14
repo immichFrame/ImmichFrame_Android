@@ -13,11 +13,16 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -70,6 +75,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPause: Button
     private lateinit var btnNext: Button
     private lateinit var dimOverlay: View
+    private lateinit var noConnectionPrompt: View
     private lateinit var swipeRefreshLayout: View
     private lateinit var serverSettings: Helpers.ServerSettings
     private var retrofit: Retrofit? = null
@@ -136,6 +142,26 @@ class MainActivity : AppCompatActivity() {
     }
     private var isShowingFirst = true
     private var zoomAnimator: ObjectAnimator? = null
+    private lateinit var connectivityManager: ConnectivityManager
+    private val connectedNetworks = mutableSetOf<Network>()
+    private val showNoConnectionPromptRunnable = Runnable {
+        noConnectionPrompt.visibility = View.VISIBLE
+    }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            handler.post {
+                connectedNetworks.add(network)
+                updateNoConnectionPrompt()
+            }
+        }
+
+        override fun onLost(network: Network) {
+            handler.post {
+                connectedNetworks.remove(network)
+                updateNoConnectionPrompt()
+            }
+        }
+    }
 
     private val settingsLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -175,7 +201,12 @@ class MainActivity : AppCompatActivity() {
         btnPause = findViewById(R.id.btnPause)
         btnNext = findViewById(R.id.btnNext)
         dimOverlay = findViewById(R.id.dimOverlay)
+        noConnectionPrompt = findViewById(R.id.noConnectionPrompt)
         swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)
+
+        findViewById<Button>(R.id.btnWifiSettings).setOnClickListener {
+            Helpers.openSystemSettings(this, Settings.ACTION_WIFI_SETTINGS)
+        }
 
         val swipeRefreshLayout = findViewById<SwipeRefreshLayout>(R.id.swipeRefreshLayout)
         swipeRefreshLayout.setOnRefreshListener {
@@ -221,6 +252,17 @@ class MainActivity : AppCompatActivity() {
                 addAction(Intent.ACTION_SCREEN_OFF)
             },
         )
+
+        connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        connectivityManager.registerNetworkCallback(
+            NetworkRequest.Builder()
+                // Check for any transport type, LAN-only is valid
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build(),
+            networkCallback,
+        )
+        // onAvailable() only fires if a matching network exists, so arm the prompt up front
+        updateNoConnectionPrompt()
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
         val savedUrl = prefs.getString("webview_url", "") ?: ""
@@ -906,6 +948,15 @@ class MainActivity : AppCompatActivity() {
         settingsLauncher.launch(intent)
     }
 
+    private fun updateNoConnectionPrompt() {
+        handler.removeCallbacks(showNoConnectionPromptRunnable)
+        if (connectedNetworks.isEmpty()) {
+            handler.postDelayed(showNoConnectionPromptRunnable, NO_CONNECTION_PROMPT_DELAY_MS)
+        } else {
+            noConnectionPrompt.visibility = View.GONE
+        }
+    }
+
     private fun screenBrightnessAction(brightness: Float) {
         val lp = window.attributes
         if (brightness < 0) {
@@ -925,7 +976,11 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 KeyEvent.KEYCODE_DPAD_CENTER -> {
-                    pauseAction()
+                    if (noConnectionPrompt.isVisible && !dimOverlay.isVisible) {
+                        Helpers.openSystemSettings(this, Settings.ACTION_WIFI_SETTINGS)
+                    } else {
+                        pauseAction()
+                    }
                     return true
                 }
             }
@@ -999,18 +1054,8 @@ class MainActivity : AppCompatActivity() {
             cancelWakeAlarm()
             // Power the screen back on and show over the keyguard
             wakeScreen()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                setShowWhenLocked(true)
-                setTurnScreenOn(true)
-                val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-                keyguardManager.requestDismissKeyguard(this, null)
-            }
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                        or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                        or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                        or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            )
+            showOverKeyguard()
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             val lp = window.attributes
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             window.attributes = lp
@@ -1043,13 +1088,16 @@ class MainActivity : AppCompatActivity() {
             lp.screenBrightness = 0f
             window.attributes = lp
             // Stop forcing the screen to stay on and allow it to power off
-            window.clearFlags(
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                        or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-            )
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 setShowWhenLocked(false)
                 setTurnScreenOn(false)
+            } else {
+                @Suppress("DEPRECATION")
+                window.clearFlags(
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                            or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                )
             }
             // Wake the device back up at the next scheduled active time
             scheduleWakeAlarm()
@@ -1082,20 +1130,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showFrameTemporarily() {
+    private fun showOverKeyguard() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
             val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
             keyguardManager.requestDismissKeyguard(this, null)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                        or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+            )
         }
+    }
+
+    private fun showFrameTemporarily() {
         // Show over the keyguard but do NOT add FLAG_KEEP_SCREEN_ON, so the device's normal
         // screen timeout still applies and the schedule resumes once the screen turns off.
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                    or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                    or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-        )
+        showOverKeyguard()
         val lp = window.attributes
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
@@ -1192,6 +1246,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Helpers.cancelPendingSettingsReturn()
         hideSystemUI()
         // Re-evaluate the schedule whenever the activity returns to the foreground. This is
         // essential when the wake alarm brings an already-running instance forward (which does
@@ -1214,6 +1269,7 @@ class MainActivity : AppCompatActivity() {
         rcpServer.stop()
         stopVideo()
         unregisterReceiver(screenStateReceiver)
+        connectivityManager.unregisterNetworkCallback(networkCallback)
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -1248,5 +1304,11 @@ class MainActivity : AppCompatActivity() {
                 webView.loadUrl(url)
             }
         }
+    }
+
+    companion object {
+        // Wait 10 seconds after booting/connection drop before showing the connection prompt to give
+        // it a chance to connect/reconnect before showing the button.
+        private const val NO_CONNECTION_PROMPT_DELAY_MS = 10_000L
     }
 }
