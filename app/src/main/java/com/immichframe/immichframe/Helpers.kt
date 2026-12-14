@@ -6,6 +6,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.Base64
+import android.view.Window
+import android.view.WindowManager
+import androidx.preference.PreferenceManager
 import retrofit2.Call
 import retrofit2.http.GET
 import androidx.core.graphics.scale
@@ -19,6 +22,17 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 object Helpers {
+    fun applySavedScreenBrightness(window: Window) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(window.context)
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (prefs.getBoolean("brightnessOverride", false)) {
+                prefs.getInt("brightness", 50) / 100f
+            } else {
+                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+    }
+
     fun cssFontSizeToSp(cssSize: String?, context: Context, baseFontSizePx: Float = 16f): Float {
         val resources = context.resources
         val displayMetrics = resources.displayMetrics

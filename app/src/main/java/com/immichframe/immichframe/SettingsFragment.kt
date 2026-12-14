@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -158,7 +159,24 @@ class SettingsFragment : PreferenceFragmentCompat() {
         super.onResume()
         updateAdminSummary(findPreference("active_schedule_admin"))
         updateScheduleSummary(findPreference("active_schedule_edit"))
+        PreferenceManager.getDefaultSharedPreferences(requireContext())
+            .registerOnSharedPreferenceChangeListener(brightnessListener)
+        Helpers.applySavedScreenBrightness(requireActivity().window)
     }
+
+    override fun onPause() {
+        super.onPause()
+        PreferenceManager.getDefaultSharedPreferences(requireContext())
+            .unregisterOnSharedPreferenceChangeListener(brightnessListener)
+    }
+
+    // The window is covering the frame's window so apply the changes to this window as a preview
+    private val brightnessListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "brightnessOverride" || key == "brightness") {
+                Helpers.applySavedScreenBrightness(requireActivity().window)
+            }
+        }
 
     private fun updateScheduleSummary(preference: Preference?) {
         val pref = preference ?: return
