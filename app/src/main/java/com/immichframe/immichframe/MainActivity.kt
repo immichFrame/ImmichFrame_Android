@@ -772,7 +772,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             webView.settings.javaScriptEnabled = true
-            webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
             webView.settings.domStorageEnabled = true
             loadWebViewWithRetry(savedUrl)
         } else {
