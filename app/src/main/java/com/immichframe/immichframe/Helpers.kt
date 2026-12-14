@@ -1,11 +1,18 @@
 package com.immichframe.immichframe
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Base64
+import android.widget.Toast
 import retrofit2.Call
 import retrofit2.http.GET
 import androidx.core.graphics.scale
@@ -19,6 +26,40 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 object Helpers {
+    private val settingsReturnHandler = Handler(Looper.getMainLooper())
+    private var pendingSettingsReturn: Runnable? = null
+
+    fun openSystemSettings(activity: Activity, action: String) {
+        try {
+            activity.startActivity(Intent(action))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(activity, "Settings are not available on this device", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // Only show Toast + auto-return on Android 9 and below
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            Toast.makeText(activity, "Returning to app in 2 minutes…", Toast.LENGTH_LONG).show()
+
+            val appContext = activity.applicationContext
+            cancelPendingSettingsReturn()
+            pendingSettingsReturn = Runnable {
+                pendingSettingsReturn = null
+                appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)?.let {
+                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    appContext.startActivity(it)
+                }
+            }.also { settingsReturnHandler.postDelayed(it, 2 * 60 * 1000) }
+        }
+    }
+
+    // Call when the user is back in the app so a pending auto-return doesn't pull them out of
+    // whatever they're doing later.
+    fun cancelPendingSettingsReturn() {
+        pendingSettingsReturn?.let(settingsReturnHandler::removeCallbacks)
+        pendingSettingsReturn = null
+    }
+
     fun cssFontSizeToSp(cssSize: String?, context: Context, baseFontSizePx: Float = 16f): Float {
         val resources = context.resources
         val displayMetrics = resources.displayMetrics
