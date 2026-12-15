@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.Base64
+import android.util.Log
 import retrofit2.Call
 import retrofit2.http.GET
 import androidx.core.graphics.scale
@@ -17,6 +18,8 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLProtocolException
 
 object Helpers {
     fun cssFontSizeToSp(cssSize: String?, context: Context, baseFontSizePx: Float = 16f): Float {
@@ -194,19 +197,52 @@ object Helpers {
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
 
-    fun isServerReachable(url: String): Boolean {
+    enum class ServerReachability {
+        REACHABLE,
+        // The server answered, but refused the TLS versions this device's native stack
+        // offers (e.g. a TLS 1.3-only server on Android < 10). WebView has its own, newer
+        // TLS stack, so it can still connect.
+        TLS_VERSION_REJECTED,
+        UNREACHABLE
+    }
+
+    fun checkServerReachability(url: String): ServerReachability {
         return try {
             val request = Request.Builder()
                 .url(url)
                 .head()
                 .build()
             reachabilityClient.newCall(request).execute().use {
-                true // any HTTP response = reachable
+                ServerReachability.REACHABLE // any HTTP response = reachable
+            }
+        } catch (e: SSLHandshakeException) {
+            if (isTlsVersionRejected(e)) {
+                Log.w(
+                    "Helpers",
+                    "Server rejected native TLS version, letting WebView connect: $url\n${describeCauseChain(e)}"
+                )
+                ServerReachability.TLS_VERSION_REJECTED
+            } else {
+                Log.w("Helpers", "Server not reachable: $url\n${describeCauseChain(e)}")
+                ServerReachability.UNREACHABLE
             }
         } catch (e: Exception) {
-            false
+            Log.w("Helpers", "Server not reachable: $url\n${describeCauseChain(e)}")
+            ServerReachability.UNREACHABLE
         }
     }
+
+    // "TLSV1_ALERT_PROTOCOL_VERSION" is BoringSSL's reason for TLS alert 70 (protocol_version):
+    // the server does not support any TLS version the client offered.
+    private fun isTlsVersionRejected(e: Throwable): Boolean =
+        generateSequence(e) { it.cause }.any {
+            it is SSLProtocolException && it.message?.contains("TLSV1_ALERT_PROTOCOL_VERSION") == true
+        }
+
+    // One line per exception in the cause chain: "ClassName: message"
+    private fun describeCauseChain(e: Throwable): String =
+        generateSequence(e) { it.cause }
+            .joinToString("\n") { "  ${it.javaClass.name}: ${it.message}" }
 
     // --- Active schedule ---------------------------------------------------
     // Days use java.util.Calendar constants: SUNDAY=1 .. SATURDAY=7.
