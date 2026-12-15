@@ -219,15 +219,15 @@ object Helpers {
             if (isTlsVersionRejected(e)) {
                 Log.w(
                     "Helpers",
-                    "Server rejected native TLS version, letting WebView connect: $url\n${describeCauseChain(e)}"
+                    "Server rejected native TLS version, letting WebView connect\n${describeCauseChain(e)}"
                 )
                 ServerReachability.TLS_VERSION_REJECTED
             } else {
-                Log.w("Helpers", "Server not reachable: $url\n${describeCauseChain(e)}")
+                Log.w("Helpers", "Server not reachable\n${describeCauseChain(e)}")
                 ServerReachability.UNREACHABLE
             }
         } catch (e: Exception) {
-            Log.w("Helpers", "Server not reachable: $url\n${describeCauseChain(e)}")
+            Log.w("Helpers", "Server not reachable\n${describeCauseChain(e)}")
             ServerReachability.UNREACHABLE
         }
     }
