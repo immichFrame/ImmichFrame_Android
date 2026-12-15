@@ -634,11 +634,18 @@ class ScreenSaverService : DreamService() {
         maxAttempts: Int = 36
     ) {
         webViewRetryScope?.launch {
-            val reachable = withContext(Dispatchers.IO) {
-                Helpers.isServerReachable(url)
+            val reachability = withContext(Dispatchers.IO) {
+                Helpers.checkServerReachability(url)
             }
 
-            if (reachable) {
+            if (reachability != Helpers.ServerReachability.UNREACHABLE) {
+                if (reachability == Helpers.ServerReachability.TLS_VERSION_REJECTED) {
+                    Toast.makeText(
+                        this@ScreenSaverService,
+                        "Server requires newer TLS, loading anyway...",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
                 webView.loadUrl(url)
             } else if (attempt <= maxAttempts) {
                 Toast.makeText(
