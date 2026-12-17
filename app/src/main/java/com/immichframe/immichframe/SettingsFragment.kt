@@ -16,6 +16,7 @@ import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
+import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.DateFormatSymbols
@@ -161,7 +162,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         updateScheduleSummary(findPreference("active_schedule_edit"))
         PreferenceManager.getDefaultSharedPreferences(requireContext())
             .registerOnSharedPreferenceChangeListener(brightnessListener)
-        Helpers.applySavedScreenBrightness(requireActivity().window)
+        syncBrightness()
     }
 
     override fun onPause() {
@@ -170,13 +171,23 @@ class SettingsFragment : PreferenceFragmentCompat() {
             .unregisterOnSharedPreferenceChangeListener(brightnessListener)
     }
 
-    // The window is covering the frame's window so apply the changes to this window as a preview
     private val brightnessListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "brightnessOverride" || key == "brightness") {
-                Helpers.applySavedScreenBrightness(requireActivity().window)
+                syncBrightness()
             }
         }
+
+    private fun syncBrightness() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
+        findPreference<SwitchPreferenceCompat>("brightnessOverride")?.let {
+            it.isChecked = prefs.getBoolean("brightnessOverride", it.isChecked)
+        }
+        findPreference<SeekBarPreference>("brightness")?.let {
+            it.value = prefs.getInt("brightness", it.value)
+        }
+        Helpers.applySavedScreenBrightness(requireActivity().window)
+    }
 
     private fun updateScheduleSummary(preference: Preference?) {
         val pref = preference ?: return
