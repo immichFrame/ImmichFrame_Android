@@ -95,6 +95,7 @@ private class RuleState(days: Set<Int>, ranges: List<Helpers.ActiveRange>) {
 class ActiveScheduleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Helpers.applySavedScreenBrightness(window)
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         val initial = Helpers.parseActiveSchedule(prefs.getString("activeSchedule", null))
 

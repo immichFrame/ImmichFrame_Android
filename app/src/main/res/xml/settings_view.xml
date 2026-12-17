@@ -1,4 +1,5 @@
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory android:title="Connection Settings">
         <EditTextPreference
@@ -25,6 +26,19 @@
             android:defaultValue="false"
             android:key="showCurrentDate"
             android:title="Show Current Date?" />
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="brightnessOverride"
+            android:summary="Use a fixed brightness instead of the system setting"
+            android:title="Override Screen Brightness?" />
+        <SeekBarPreference
+            android:defaultValue="50"
+            android:dependency="brightnessOverride"
+            android:key="brightness"
+            android:max="100"
+            android:title="Screen Brightness"
+            app:showSeekBarValue="true"
+            app:updatesContinuously="true" />
         <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="settingsLock"

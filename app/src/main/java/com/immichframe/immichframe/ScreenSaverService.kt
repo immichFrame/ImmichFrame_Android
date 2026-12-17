@@ -91,6 +91,7 @@ class ScreenSaverService : DreamService() {
         isFullscreen = true
         isInteractive = true
         setContentView(R.layout.screen_saver_view)
+        Helpers.applySavedScreenBrightness(window)
         webView = findViewById(R.id.webView)
         webView.setBackgroundColor(Color.BLACK)
         webView.loadUrl("about:blank")

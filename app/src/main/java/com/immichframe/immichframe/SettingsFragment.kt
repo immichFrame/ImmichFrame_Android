@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -15,6 +16,7 @@ import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
+import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.DateFormatSymbols
@@ -158,6 +160,33 @@ class SettingsFragment : PreferenceFragmentCompat() {
         super.onResume()
         updateAdminSummary(findPreference("active_schedule_admin"))
         updateScheduleSummary(findPreference("active_schedule_edit"))
+        PreferenceManager.getDefaultSharedPreferences(requireContext())
+            .registerOnSharedPreferenceChangeListener(brightnessListener)
+        syncBrightness()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        PreferenceManager.getDefaultSharedPreferences(requireContext())
+            .unregisterOnSharedPreferenceChangeListener(brightnessListener)
+    }
+
+    private val brightnessListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "brightnessOverride" || key == "brightness") {
+                syncBrightness()
+            }
+        }
+
+    private fun syncBrightness() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
+        findPreference<SwitchPreferenceCompat>("brightnessOverride")?.let {
+            it.isChecked = prefs.getBoolean("brightnessOverride", it.isChecked)
+        }
+        findPreference<SeekBarPreference>("brightness")?.let {
+            it.value = prefs.getInt("brightness", it.value)
+        }
+        Helpers.applySavedScreenBrightness(requireActivity().window)
     }
 
     private fun updateScheduleSummary(preference: Preference?) {

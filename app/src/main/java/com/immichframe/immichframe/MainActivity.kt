@@ -53,9 +53,11 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.*
+import kotlin.math.roundToInt
 import androidx.lifecycle.lifecycleScope
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 
@@ -907,13 +909,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun screenBrightnessAction(brightness: Float) {
-        val lp = window.attributes
-        if (brightness < 0) {
-            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        } else {
-            lp.screenBrightness = brightness
+        PreferenceManager.getDefaultSharedPreferences(applicationContext).edit {
+            if (brightness < 0) {
+                putBoolean("brightnessOverride", false)
+            } else {
+                putBoolean("brightnessOverride", true)
+                putInt("brightness", (brightness * 100).roundToInt())
+            }
         }
-        window.attributes = lp
+        applyScreenBrightness()
+    }
+
+    private fun applyScreenBrightness() {
+        // Don't apply the brightness when the screen is inactive
+        if (isFrameInactive == true && !isManualOverride) return
+        Helpers.applySavedScreenBrightness(window)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -999,21 +1009,9 @@ class MainActivity : AppCompatActivity() {
             cancelWakeAlarm()
             // Power the screen back on and show over the keyguard
             wakeScreen()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                setShowWhenLocked(true)
-                setTurnScreenOn(true)
-                val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
-                keyguardManager.requestDismissKeyguard(this, null)
-            }
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                        or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                        or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                        or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-            )
-            val lp = window.attributes
-            lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            window.attributes = lp
+            showOverKeyguard()
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            applyScreenBrightness()
             if (dimOverlay.isVisible) {
                 dimOverlay.animate()
                     .alpha(0f)
@@ -1043,13 +1041,16 @@ class MainActivity : AppCompatActivity() {
             lp.screenBrightness = 0f
             window.attributes = lp
             // Stop forcing the screen to stay on and allow it to power off
-            window.clearFlags(
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                        or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-            )
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 setShowWhenLocked(false)
                 setTurnScreenOn(false)
+            } else {
+                @Suppress("DEPRECATION")
+                window.clearFlags(
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                            or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                )
             }
             // Wake the device back up at the next scheduled active time
             scheduleWakeAlarm()
@@ -1082,23 +1083,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showFrameTemporarily() {
+    private fun showOverKeyguard() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
             val keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
             keyguardManager.requestDismissKeyguard(this, null)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                        or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+            )
         }
+    }
+
+    private fun showFrameTemporarily() {
         // Show over the keyguard but do NOT add FLAG_KEEP_SCREEN_ON, so the device's normal
         // screen timeout still applies and the schedule resumes once the screen turns off.
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                    or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                    or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-        )
-        val lp = window.attributes
-        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        window.attributes = lp
+        showOverKeyguard()
+        applyScreenBrightness()
         if (dimOverlay.isVisible) {
             dimOverlay.animate()
                 .alpha(0f)
@@ -1193,6 +1198,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         hideSystemUI()
+        applyScreenBrightness()
         // Re-evaluate the schedule whenever the activity returns to the foreground. This is
         // essential when the wake alarm brings an already-running instance forward (which does
         // not re-run onCreate), so the screen powers on immediately instead of waiting for the
