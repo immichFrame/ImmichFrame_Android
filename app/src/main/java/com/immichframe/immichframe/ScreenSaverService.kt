@@ -87,6 +87,7 @@ class ScreenSaverService : DreamService() {
     @SuppressLint("ClickableViewAccessibility")
     override fun onDreamingStarted() {
         super.onDreamingStarted()
+        CloudflaredService.start(this)
         webViewRetryScope = CoroutineScope(Dispatchers.Main + Job())
         isFullscreen = true
         isInteractive = true

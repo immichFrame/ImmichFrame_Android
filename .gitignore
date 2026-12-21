@@ -38,3 +38,6 @@ google-services.json
 signing.properties
 
 prompt.txt
+
+# cloudflared binaries built by scripts/build-cloudflared.sh
+app/src/main/jniLibs/*/libcloudflared.so

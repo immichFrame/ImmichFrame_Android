@@ -22,15 +22,60 @@ jobs:
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
+
+    - name: Check Cloudflare configuration
+      id: cloudflare
+      env:
+        IMMICHFRAME_ACCESS_URL: ${{ secrets.IMMICHFRAME_ACCESS_URL }}
+        CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN }}
+        APK_PASSPHRASE: ${{ secrets.APK_PASSPHRASE }}
+        PUBLIC_REPO: ${{ !github.event.repository.private }}
+      run: |
+        if [ -n "$IMMICHFRAME_ACCESS_URL$CF_TUNNEL_TOKEN" ]; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          # Artifacts of public repositories can be downloaded by anyone, and the
+          # embedded credentials are extractable from the APK.
+          if [ "$PUBLIC_REPO" = "true" ] && [ -z "$APK_PASSPHRASE" ]; then
+            echo "::error::Public repository: set the APK_PASSPHRASE secret so the credential-bearing APK is encrypted before upload."
+            exit 1
+          fi
+        fi
+    - name: Fetch cloudflared source
+      if: steps.cloudflare.outputs.enabled == 'true'
+      run: bash scripts/build-cloudflared.sh fetch
+    - name: Set up Go
+      if: steps.cloudflare.outputs.enabled == 'true'
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: build/cloudflared-src/go.mod
+        cache: false
+    - name: Build cloudflared for Android
+      if: steps.cloudflare.outputs.enabled == 'true'
+      run: bash scripts/build-cloudflared.sh build
+
     - name: Build debug APK with Gradle
       env:
         DEFAULT_WEBVIEW_URL: ${{ secrets.DEFAULT_WEBVIEW_URL }}
         DEFAULT_AUTH_SECRET: ${{ secrets.DEFAULT_AUTH_SECRET }}
-      run: ./gradlew assembleDebug --stacktrace
+        IMMICHFRAME_ACCESS_URL: ${{ secrets.IMMICHFRAME_ACCESS_URL }}
+        CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+        CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN }}
+      run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+
+    - name: Encrypt APK
+      if: steps.cloudflare.outputs.enabled == 'true' && !github.event.repository.private
+      env:
+        APK_PASSPHRASE: ${{ secrets.APK_PASSPHRASE }}
+      run: |
+        apk=app/build/outputs/apk/debug/app-debug.apk
+        gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+          --symmetric --cipher-algo AES256 -o "$apk.gpg" "$apk" <<< "$APK_PASSPHRASE"
+        rm "$apk"
 
     - name: Upload debug APK
       uses: actions/upload-artifact@v4
       with:
         name: app-debug
-        path: app/build/outputs/apk/debug/app-debug.apk
+        path: app/build/outputs/apk/debug/app-debug.apk*
         if-no-files-found: error

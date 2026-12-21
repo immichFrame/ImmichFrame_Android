@@ -184,6 +184,7 @@ class MainActivity : AppCompatActivity() {
             onBrightnessCommand = { brightness -> runOnUiThread { screenBrightnessAction(brightness) } },
         )
         rcpServer.start()
+        CloudflaredService.start(this)
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
         val savedUrl = prefs.getString("webview_url", "") ?: ""

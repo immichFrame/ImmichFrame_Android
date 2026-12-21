@@ -48,8 +48,40 @@ android {
 
         // Generated at build time into a string resource so it can be referenced
         // from settings_view.xml via android:defaultValue="@string/...".
-        resValue("string", "default_webview_url", secret("DEFAULT_WEBVIEW_URL"))
+        // Embedded cloudflared (see README). The service token is only handed to
+        // cloudflared, which exposes ImmichFrame to the app on a loopback URL.
+        val accessHost = secret("IMMICHFRAME_ACCESS_URL").trim()
+            .removePrefix("https://").substringBefore('/')
+        val accessClientId = secret("CF_ACCESS_CLIENT_ID").trim()
+        val accessClientSecret = secret("CF_ACCESS_CLIENT_SECRET").trim()
+        val tunnelToken = secret("CF_TUNNEL_TOKEN").trim()
+        val accessValues = listOf(accessHost, accessClientId, accessClientSecret)
+        require(accessValues.all { it.isEmpty() } || accessValues.all { it.isNotEmpty() }) {
+            "Set IMMICHFRAME_ACCESS_URL, CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET together."
+        }
+        require(accessHost.isEmpty() || Regex("[A-Za-z0-9.-]+(:[0-9]{1,5})?").matches(accessHost)) {
+            "IMMICHFRAME_ACCESS_URL must be an https:// URL or hostname, e.g. https://immichframe.example.com"
+        }
+        if (accessHost.isNotEmpty() || tunnelToken.isNotEmpty()) {
+            val binaries = fileTree("src/main/jniLibs") { include("*/libcloudflared.so") }
+            require(!binaries.isEmpty) {
+                "Cloudflare values are set but cloudflared is not built. Run: bash scripts/build-cloudflared.sh fetch && bash scripts/build-cloudflared.sh build."
+            }
+        }
+        val localPort = 18080
+        resValue("string", "default_webview_url",
+            if (accessHost.isNotEmpty()) "http://127.0.0.1:$localPort" else secret("DEFAULT_WEBVIEW_URL"))
         resValue("string", "default_auth_secret", secret("DEFAULT_AUTH_SECRET"))
+        resValue("integer", "cloudflared_local_port", localPort.toString())
+        resValue("string", "cf_access_hostname", accessHost)
+        resValue("string", "cf_access_client_id", accessClientId)
+        resValue("string", "cf_access_client_secret", accessClientSecret)
+        resValue("string", "cf_tunnel_token", tunnelToken)
+    }
+
+    packaging {
+        // Extract libcloudflared.so to the native library dir so it can be executed.
+        jniLibs.useLegacyPackaging = true
     }
 
     buildTypes {

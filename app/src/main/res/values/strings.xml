@@ -2,4 +2,6 @@
     <string name="settings_text">Settings</string>
     <string name="quit_text">Quit</string>
     <string name="app_name">immichFrame</string>
+    <string name="cloudflared_channel">Cloudflare Tunnel</string>
+    <string name="cloudflared_notification">Cloudflare Tunnel running</string>
 </resources>
