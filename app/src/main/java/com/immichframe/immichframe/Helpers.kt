@@ -166,13 +166,30 @@ object Helpers {
         fun getWeather(): Call<Weather>
     }
 
+    private var cachedClient: OkHttpClient? = null
+    private var cachedRetrofit: Retrofit? = null
+    private var cachedBaseUrl: String? = null
+    private var cachedAuthSecret: String? = null
+
     fun createRetrofit(baseUrl: String, authSecret: String): Retrofit {
         val normalizedBaseUrl = if (!baseUrl.endsWith("/")) "$baseUrl/" else baseUrl
+
+        cachedRetrofit?.let {
+            if (cachedBaseUrl == normalizedBaseUrl && cachedAuthSecret == authSecret) return it
+        }
+
+        // Config changed: tear down the old client so its pool/threads don't leak.
+        cachedClient?.let {
+            it.dispatcher.cancelAll()
+            it.connectionPool.evictAll()
+            it.dispatcher.executorService.shutdown()
+        }
 
         val client = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(60, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .addInterceptor { chain ->
                 val originalRequest = chain.request()
 
@@ -186,8 +203,32 @@ object Helpers {
                 chain.proceed(request)
             }.build()
 
-        return Retrofit.Builder().baseUrl(normalizedBaseUrl).client(client)
+        val retrofit = Retrofit.Builder().baseUrl(normalizedBaseUrl).client(client)
             .addConverterFactory(GsonConverterFactory.create()).build()
+
+        cachedClient = client
+        cachedRetrofit = retrofit
+        cachedBaseUrl = normalizedBaseUrl
+        cachedAuthSecret = authSecret
+        return retrofit
+    }
+
+    // Drop idle pooled sockets so the next request opens a fresh connection.
+    fun evictConnections() {
+        cachedClient?.connectionPool?.evictAll()
+    }
+
+    // Cancel in-flight calls, drop the pool, and force a brand-new client next time.
+    fun resetClient() {
+        cachedClient?.let {
+            it.dispatcher.cancelAll()
+            it.connectionPool.evictAll()
+            it.dispatcher.executorService.shutdown()
+        }
+        cachedClient = null
+        cachedRetrofit = null
+        cachedBaseUrl = null
+        cachedAuthSecret = null
     }
 
     private val reachabilityClient = OkHttpClient.Builder()

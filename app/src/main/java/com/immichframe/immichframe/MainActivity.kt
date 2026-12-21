@@ -75,6 +75,10 @@ class MainActivity : AppCompatActivity() {
     private var currentImage: Helpers.ImageResponse? = null
     private var portraitCache: Helpers.ImageResponse? = null
     private var currentImageCall: Call<Helpers.ImageResponse>? = null
+    private var currentSettingsCall: Call<Helpers.ServerSettings>? = null
+    private var settingsRetryRunnable: Runnable? = null
+    private var lastImageSuccessTime = 0L
+    private var isWatchdogRunning = false
     private val imageRunnable = object : Runnable {
         override fun run() {
             if (isImageTimerRunning) {
@@ -95,6 +99,19 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             checkDimTime()
             handler.postDelayed(this, 30000)
+        }
+    }
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            if (!isWatchdogRunning) return
+            handler.postDelayed(this, WATCHDOG_CHECK_INTERVAL_MS)
+            if (useWebView || !isImageTimerRunning) return
+            val stuckThresholdMs = maxOf(serverSettings.interval * 1000L * 3, MIN_STUCK_THRESHOLD_MS)
+            val elapsed = System.currentTimeMillis() - lastImageSuccessTime
+            if (elapsed > stuckThresholdMs) {
+                Log.w("ImmichFrame", "Watchdog: no new image for ${elapsed}ms; rebooting app")
+                rebootApp()
+            }
         }
     }
     private var isShowingFirst = true
@@ -241,6 +258,7 @@ class MainActivity : AppCompatActivity() {
         imageResponse: Helpers.ImageResponse,
         cachedImageResponse: Helpers.ImageResponse? = null
     ) {
+        lastImageSuccessTime = System.currentTimeMillis()
         val imageViewOld = if (isShowingFirst) imageView1 else imageView2
         val imageViewNew = if (isShowingFirst) imageView2 else imageView1
 
@@ -382,6 +400,7 @@ class MainActivity : AppCompatActivity() {
             override fun onFailure(call: Call<Helpers.ImageResponse>, t: Throwable) {
                 if (call.isCanceled) return
                 t.printStackTrace()
+                Helpers.evictConnections()
                 Toast.makeText(
                     this@MainActivity,
                     "Failed to load image: ${t.localizedMessage}",
@@ -413,6 +432,31 @@ class MainActivity : AppCompatActivity() {
     private fun stopWeatherTimer() {
         isWeatherTimerRunning = false
         handler.removeCallbacks(weatherRunnable)
+    }
+
+    private fun startWatchdog() {
+        if (!isWatchdogRunning) {
+            isWatchdogRunning = true
+            handler.postDelayed(watchdogRunnable, WATCHDOG_CHECK_INTERVAL_MS)
+        }
+    }
+
+    private fun stopWatchdog() {
+        isWatchdogRunning = false
+        handler.removeCallbacks(watchdogRunnable)
+    }
+
+    // Soft-reboot: drop all network state/timers and re-run onCreate via recreate().
+    private fun rebootApp() {
+        stopWatchdog()
+        stopImageTimer()
+        stopWeatherTimer()
+        showImageJob?.cancel()
+        currentImageCall?.cancel()
+        cancelSettingsFetch()
+        portraitCache = null
+        Helpers.resetClient()
+        recreate()
     }
 
     private fun startZoomAnimation(imageView: ImageView) {
@@ -447,6 +491,13 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun cancelSettingsFetch() {
+        currentSettingsCall?.cancel()
+        currentSettingsCall = null
+        settingsRetryRunnable?.let { handler.removeCallbacks(it) }
+        settingsRetryRunnable = null
+    }
+
     private fun getServerSettings(
         onSuccess: (Helpers.ServerSettings) -> Unit,
         onFailure: (Throwable) -> Unit,
@@ -454,6 +505,7 @@ class MainActivity : AppCompatActivity() {
         maxDelayMillis: Long = 60000,
         slowDownAfterMillis: Long = 600000
     ) {
+        cancelSettingsFetch()
         var retryCount = 0
         var totalDelayMillis = 0L
 
@@ -461,14 +513,18 @@ class MainActivity : AppCompatActivity() {
             if (useWebView) {
                 return
             }
-            apiService.getServerSettings().enqueue(object : Callback<Helpers.ServerSettings> {
+            val call = apiService.getServerSettings()
+            currentSettingsCall = call
+            call.enqueue(object : Callback<Helpers.ServerSettings> {
                 override fun onResponse(
                     call: Call<Helpers.ServerSettings>,
                     response: Response<Helpers.ServerSettings>
                 ) {
+                    if (call.isCanceled) return
                     if (response.isSuccessful) {
                         val serverSettingsResponse = response.body()
                         if (serverSettingsResponse != null) {
+                            currentSettingsCall = null
                             onSuccess(serverSettingsResponse)
                         } else {
                             handleFailure(Exception("Empty response body"))
@@ -479,6 +535,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 override fun onFailure(call: Call<Helpers.ServerSettings>, t: Throwable) {
+                    if (call.isCanceled) return
                     handleFailure(t)
                 }
 
@@ -489,14 +546,15 @@ class MainActivity : AppCompatActivity() {
                     retryCount++
                     val delayMillis = if (totalDelayMillis < slowDownAfterMillis) initialDelayMillis else maxDelayMillis
                     totalDelayMillis += delayMillis
+                    Helpers.evictConnections()
                     Toast.makeText(
                         this@MainActivity,
                         "Retrying to fetch server settings... Attempt $retryCount",
                         Toast.LENGTH_SHORT
                     ).show()
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        attemptFetch()
-                    }, delayMillis)
+                    val retry = Runnable { attemptFetch() }
+                    settingsRetryRunnable = retry
+                    handler.postDelayed(retry, delayMillis)
                 }
             })
         }
@@ -545,6 +603,8 @@ class MainActivity : AppCompatActivity() {
             } else {
                 savedUrl
             }
+            stopWatchdog()
+            cancelSettingsFetch()
             handler.removeCallbacks(imageRunnable)
             handler.removeCallbacks(weatherRunnable)
 
@@ -659,6 +719,8 @@ class MainActivity : AppCompatActivity() {
 
         getNextImage()
         startImageTimer()
+        lastImageSuccessTime = System.currentTimeMillis()
+        startWatchdog()
 
         if (serverSettings.showWeatherDescription) {
             startWeatherTimer()
@@ -872,6 +934,10 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         rcpServer.stop()
+        stopWatchdog()
+        cancelSettingsFetch()
+        currentImageCall?.cancel()
+        showImageJob?.cancel()
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -902,5 +968,10 @@ class MainActivity : AppCompatActivity() {
                 loadWebViewWithRetry(url, attempt + 1, initialDelayMillis, maxDelayMillis, slowDownAfterMillis, totalDelayMillis + delayMillis)
             }
         }
+    }
+
+    companion object {
+        private const val WATCHDOG_CHECK_INTERVAL_MS = 30000L
+        private const val MIN_STUCK_THRESHOLD_MS = 120000L
     }
 }
