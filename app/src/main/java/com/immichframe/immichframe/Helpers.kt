@@ -200,10 +200,21 @@ object Helpers {
                 .url(url)
                 .head()
                 .build()
-            reachabilityClient.newCall(request).execute().use {
-                true // any HTTP response = reachable
+
+            reachabilityClient.newCall(request).execute().use { response ->
+                android.util.Log.i(
+                    "ImmichFrameRecovery",
+                    "Server health check: HTTP ${response.code}"
+                )
+
+                response.isSuccessful
             }
         } catch (e: Exception) {
+            android.util.Log.w(
+                "ImmichFrameRecovery",
+                "Server health check failed: ${e.javaClass.simpleName}"
+            )
+
             false
         }
     }
