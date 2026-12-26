@@ -1,5 +1,6 @@
 package com.immichframe.immichframe
 
+import android.webkit.WebResourceResponse
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.annotation.SuppressLint
@@ -45,6 +46,7 @@ import androidx.core.net.toUri
 
 class ScreenSaverService : DreamService() {
     private var webViewRetryScope: CoroutineScope? = null
+    private var webViewWatchdogJob: kotlinx.coroutines.Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private lateinit var webView: WebView
     private lateinit var imageView1: ImageView
@@ -109,6 +111,9 @@ class ScreenSaverService : DreamService() {
     }
 
     override fun onDreamingStopped() {
+        webViewWatchdogJob?.cancel()
+        webViewWatchdogJob = null
+
         super.onDreamingStopped()
         webViewRetryScope?.cancel()
         webViewRetryScope = null
@@ -461,6 +466,8 @@ class ScreenSaverService : DreamService() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun loadSettings() {
+        webViewWatchdogJob?.cancel()
+        webViewWatchdogJob = null
         val prefs = PreferenceManager.getDefaultSharedPreferences(applicationContext)
         blurredBackground = prefs.getBoolean("blurredBackground", true)
         showCurrentDate = prefs.getBoolean("showCurrentDate", true)
@@ -501,32 +508,60 @@ class ScreenSaverService : DreamService() {
                     return false
                 }
 
+                private var retryPending = false
+
+                private fun scheduleRetry(view: WebView?) {
+                    if (retryPending || view == null) return
+                    retryPending = true
+                    handler.postDelayed({
+                        retryPending = false
+                        if (!useWebView || !view.isAttachedToWindow || webViewRetryScope == null) {
+                            return@postDelayed
+                        }
+                        val currentUrl = prefs.getString("webview_url", "")?.trim().orEmpty()
+                        val secret = prefs.getString("authSecret", "").orEmpty()
+                        if (currentUrl.isNotEmpty()) {
+                            val uri = currentUrl.toUri()
+                            val retryUrl = if (secret.isNotEmpty() && uri.getQueryParameter("authsecret") == null) {
+                                uri.buildUpon().appendQueryParameter("authsecret", secret).build().toString()
+                            } else currentUrl
+                            Log.i("ImmichFrameRecovery", "Retrying server connection")
+                            view.loadUrl(retryUrl)
+                        }
+                    }, 5000L)
+                }
+
                 override fun onReceivedError(
                     view: WebView?,
                     request: WebResourceRequest?,
                     error: WebResourceError?
                 ) {
                     super.onReceivedError(view, request, error)
-
-                    // Subresource errors (XHR, images, event streams) are the page's own
-                    // business. Reloading on them also loops: a reload cancels any request
-                    // still in flight, and that cancellation is reported here as an error.
-                    if (request?.isForMainFrame != true) {
-                        return
-                    }
-
+                    if (request?.isForMainFrame != true) return
+                    if (retryPending) return
+                    Log.w("ImmichFrameRecovery", "Network error: ${error?.errorCode}")
                     if (error != null) {
                         view?.loadUrl("file:///android_asset/error_page.html")
-
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            val errorCode = error.errorCode
-                            val errorDescription = error.description.toString().replace("'", "\\'")
-                            view?.evaluateJavascript("showError('$errorCode', '$errorDescription')", null)
-                        }, 500)
+                        handler.postDelayed({
+                            val description = org.json.JSONObject.quote(error.description.toString())
+                            view?.evaluateJavascript("showError('${error.errorCode}', $description)", null)
+                        }, 500L)
                     }
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        webView.loadUrl(savedUrl)
-                    }, 5000)
+                    scheduleRetry(view)
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    super.onReceivedHttpError(view, request, errorResponse)
+                    if (request?.isForMainFrame != true) return
+                    val statusCode = errorResponse?.statusCode ?: return
+                    if (statusCode in 500..599) {
+                        Log.w("ImmichFrameRecovery", "HTTP $statusCode - scheduling retry")
+                        scheduleRetry(view)
+                    }
                 }
             }
             webView.settings.javaScriptEnabled = true
@@ -628,35 +663,66 @@ class ScreenSaverService : DreamService() {
         wakeLock = null
     }
 
-    private fun loadWebViewWithRetry(
-        url: String,
-        attempt: Int = 1,
-        maxAttempts: Int = 36
-    ) {
-        webViewRetryScope?.launch {
+
+private fun loadWebViewWithRetry(url: String) {
+    webViewWatchdogJob?.cancel()
+
+    webViewWatchdogJob = webViewRetryScope?.launch {
+        var needsReload = true
+        var wasOffline = false
+
+        Log.i("ImmichFrameRecovery", "ScreenSaver watchdog started")
+
+        while (true) {
+            if (!useWebView || webViewRetryScope == null) {
+                break
+            }
+
+            if (!webView.isAttachedToWindow) {
+                needsReload = true
+                delay(5_000L)
+                continue
+            }
+
             val reachable = withContext(Dispatchers.IO) {
                 Helpers.isServerReachable(url)
             }
 
+            if (!useWebView || webViewRetryScope == null ||
+                !webView.isAttachedToWindow) {
+                needsReload = true
+                delay(5_000L)
+                continue
+            }
+
             if (reachable) {
-                webView.loadUrl(url)
-            } else if (attempt <= maxAttempts) {
-                Toast.makeText(
-                    this@ScreenSaverService,
-                    "Connecting to server... Attempt $attempt of $maxAttempts",
-                    Toast.LENGTH_SHORT
-                ).show()
+                if (needsReload) {
+                    Log.i(
+                        "ImmichFrameRecovery",
+                        if (wasOffline)
+                            "Server recovered - reloading screensaver"
+                        else
+                            "Server online - loading screensaver"
+                    )
 
-                delay(5_000)
-                loadWebViewWithRetry(url, attempt + 1, maxAttempts)
+                    webView.loadUrl(url)
+                    needsReload = false
+                }
+
+                wasOffline = false
             } else {
-                Toast.makeText(
-                    this@ScreenSaverService,
-                    "Could not connect to server after $maxAttempts attempts",
-                    Toast.LENGTH_LONG
-                ).show()
+                if (!wasOffline) {
+                    Log.w(
+                        "ImmichFrameRecovery",
+                        "Server offline - waiting for recovery"
+                    )
+                }
 
-                webView.loadUrl(url)
+                wasOffline = true
+                needsReload = true
+            }
+
+            delay(5_000L)
             }
         }
     }
