@@ -19,6 +19,11 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 object Helpers {
+    init {
+        // Must run before any OkHttpClient is created, including the ones in this object.
+        TlsSupport.install()
+    }
+
     fun cssFontSizeToSp(cssSize: String?, context: Context, baseFontSizePx: Float = 16f): Float {
         val resources = context.resources
         val displayMetrics = resources.displayMetrics

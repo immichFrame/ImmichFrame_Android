@@ -12,6 +12,9 @@ constraintlayout = "2.2.1"
 retrofit = "3.0.0"
 nanohttpd = "2.3.1"
 preference = "1.2.1"
+# Do not update to 2.10.0: it crashes on Android < 7 (NoClassDefFoundError, as it loads a class
+# extending X509ExtendedTrustManager, added in API 24). Test newer versions on Android 6 first.
+conscrypt = "2.9.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -30,6 +33,7 @@ retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit
 retrofitgson = { module = "com.squareup.retrofit2:converter-gson", version.ref = "retrofit" }
 nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
 androidx-preference = { group = "androidx.preference", name = "preference", version.ref = "preference" }
+conscrypt-android = { group = "org.conscrypt", name = "conscrypt-android", version.ref = "conscrypt" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
