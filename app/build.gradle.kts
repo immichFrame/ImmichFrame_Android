@@ -78,4 +78,5 @@ dependencies {
     implementation(libs.retrofitgson)
     implementation(libs.nanohttpd)
     implementation(libs.androidx.preference)
+    implementation(libs.conscrypt.android)
 }
