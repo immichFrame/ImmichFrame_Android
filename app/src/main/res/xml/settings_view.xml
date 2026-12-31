@@ -1,4 +1,5 @@
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory android:title="Connection Settings">
         <EditTextPreference
@@ -25,6 +26,20 @@
             android:defaultValue="false"
             android:key="showCurrentDate"
             android:title="Show Current Date?" />
+        <ListPreference
+            android:defaultValue="auto"
+            android:entries="@array/zoom_frame_rate_entries"
+            android:entryValues="@array/zoom_frame_rate_values"
+            android:key="zoomFrameRate"
+            android:summary="@string/zoom_frame_rate_summary"
+            android:title="Zoom Frame Rate" />
+        <SeekBarPreference
+            android:defaultValue="15"
+            android:key="zoomCustomFrameRate"
+            android:max="60"
+            android:title="Custom FPS"
+            app:min="1"
+            app:showSeekBarValue="true" />
         <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="settingsLock"

@@ -12,9 +12,11 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Toast
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
+import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.DateFormatSymbols
@@ -26,6 +28,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val chkUseWebView = findPreference<SwitchPreferenceCompat>("useWebView")
         val chkBlurredBackground = findPreference<SwitchPreferenceCompat>("blurredBackground")
         val chkShowCurrentDate = findPreference<SwitchPreferenceCompat>("showCurrentDate")
+        val lstZoomFrameRate = findPreference<ListPreference>(ZoomFrameRate.PREF_MODE)
+        val barZoomCustomFps = findPreference<SeekBarPreference>(ZoomFrameRate.PREF_CUSTOM_FPS)
         val chkActiveTimes = findPreference<SwitchPreferenceCompat>("activeTimes")
         val editActiveSchedule = findPreference<Preference>("active_schedule_edit")
         val adminActiveSchedule = findPreference<Preference>("active_schedule_admin")
@@ -41,6 +45,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val useWebView = chkUseWebView?.isChecked ?: false
         chkBlurredBackground?.isVisible = !useWebView
         chkShowCurrentDate?.isVisible = !useWebView
+        lstZoomFrameRate?.isVisible = !useWebView
+        barZoomCustomFps?.isVisible =
+            !useWebView && lstZoomFrameRate?.value == ZoomFrameRate.CUSTOM
+        ZoomFrameRate.recommendedFps(requireContext())?.let { fps ->
+            lstZoomFrameRate?.summary = getString(R.string.zoom_frame_rate_summary) + "\n" + getString(
+                R.string.zoom_frame_rate_automatic,
+                fps,
+                ZoomFrameRate.screenPx(requireContext()),
+                ((ZoomFrameRate.imageDurationMs ?: 0) / 1000).toInt(),
+            )
+        }
         val activeTimes = chkActiveTimes?.isChecked ?: false
         editActiveSchedule?.isVisible = activeTimes
         adminActiveSchedule?.isVisible = activeTimes
@@ -52,7 +67,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
             val value = newValue as Boolean
             chkBlurredBackground?.isVisible = !value
             chkShowCurrentDate?.isVisible = !value
+            lstZoomFrameRate?.isVisible = !value
+            barZoomCustomFps?.isVisible = !value && lstZoomFrameRate?.value == ZoomFrameRate.CUSTOM
             //add android settings button
+            true
+        }
+        lstZoomFrameRate?.setOnPreferenceChangeListener { _, newValue ->
+            barZoomCustomFps?.isVisible = newValue == ZoomFrameRate.CUSTOM
             true
         }
         chkActiveTimes?.setOnPreferenceChangeListener { _, newValue ->
