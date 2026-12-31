@@ -111,6 +111,7 @@ class ActiveScheduleActivity : ComponentActivity() {
                 )
             }
         }
+        NavigationBarService.keepContentAboveBar(this)
     }
 }
 

@@ -3,4 +3,25 @@
     <string name="device_admin_description">Allows ImmichFrame to turn off the screen and let the
         device sleep during inactive hours defined in the Active Schedule.</string>
     <string name="active_schedule_always">Always active — tap to add rules</string>
+    <string name="navigation_bar_service_label">ImmichFrame navigation bar</string>
+    <string name="navigation_bar_service_description">Shows Back, Home and Recents buttons at the
+        bottom of the screen on devices without a navigation bar. It only performs these actions and
+        does not read the screen or what you type.</string>
+    <string name="navigation_bar_back">Back</string>
+    <string name="navigation_bar_home">Home</string>
+    <string name="navigation_bar_recents">Recents</string>
+    <string name="navigation_bar_hide">Hide navigation bar</string>
+    <string name="navigation_bar_show">Show navigation bar</string>
+    <string-array name="navigation_bar_auto_hide_entries">
+        <item>Never</item>
+        <item>After 5 seconds</item>
+        <item>After 10 seconds</item>
+        <item>After 30 seconds</item>
+    </string-array>
+    <string-array name="navigation_bar_auto_hide_values" translatable="false">
+        <item>0</item>
+        <item>5</item>
+        <item>10</item>
+        <item>30</item>
+    </string-array>
 </resources>

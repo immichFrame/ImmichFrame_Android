@@ -37,6 +37,20 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".NavigationBarService"
+            android:exported="true"
+            android:icon="@mipmap/immich_frame"
+            android:label="@string/navigation_bar_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/navigation_bar_service" />
+        </service>
+
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />

@@ -1,4 +1,5 @@
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <PreferenceCategory android:title="Connection Settings">
         <EditTextPreference
@@ -46,6 +47,40 @@
             android:key="active_schedule_admin"
             android:summary="Allow the frame to turn off the screen and sleep the device during inactive hours"
             android:title="Enable Screen-Off Permission" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="Navigation Bar">
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="navigationBar"
+            android:summary="Back, Home and Recents buttons outside the slideshow, for devices without a navigation bar. Swipe the bar down to hide it, swipe or tap the handle to bring it back."
+            android:title="Show Navigation Bar?" />
+        <Preference
+            android:key="navigationBarService"
+            android:title="Navigation Bar Service" />
+        <SeekBarPreference
+            android:defaultValue="48"
+            android:key="navigationBarHeight"
+            android:max="96"
+            android:title="Bar Height (dp, default 48)"
+            app:min="24"
+            app:showSeekBarValue="true"
+            app:updatesContinuously="true" />
+        <SeekBarPreference
+            android:defaultValue="48"
+            android:key="navigationBarHandleHeight"
+            android:max="96"
+            android:title="Handle Height (dp, default 48)"
+            app:min="24"
+            app:showSeekBarValue="true"
+            app:updatesContinuously="true" />
+        <ListPreference
+            android:defaultValue="0"
+            android:entries="@array/navigation_bar_auto_hide_entries"
+            android:entryValues="@array/navigation_bar_auto_hide_values"
+            android:key="navigationBarAutoHide"
+            android:title="Hide Bar Automatically"
+            app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Android Settings">
