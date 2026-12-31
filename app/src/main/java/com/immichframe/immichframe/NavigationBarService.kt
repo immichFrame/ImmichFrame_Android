@@ -294,7 +294,7 @@ class NavigationBarService : AccessibilityService(),
         private const val MAX_HEIGHT_DP = 96
 
         private const val BUTTON_WIDTH_DP = 72
-        private const val HIDE_BUTTON_WIDTH_DP = 64
+        private const val HIDE_BUTTON_WIDTH_DP = 48
         private const val HANDLE_WIDTH_DP = 160
 
         private val _isRunning = MutableLiveData(false)
