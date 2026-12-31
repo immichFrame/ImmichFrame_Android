@@ -141,7 +141,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 Handler(Looper.getMainLooper()).postDelayed({
                     val returnIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
                     returnIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    context.startActivity(returnIntent)
+                    // Started from this activity, Android 6 leaves the app behind the settings
+                    context.applicationContext.startActivity(returnIntent)
                 }, 2 * 60 * 1000)
             }
 
