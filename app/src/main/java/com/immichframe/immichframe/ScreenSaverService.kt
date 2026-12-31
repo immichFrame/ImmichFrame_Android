@@ -87,6 +87,7 @@ class ScreenSaverService : DreamService() {
     @SuppressLint("ClickableViewAccessibility")
     override fun onDreamingStarted() {
         super.onDreamingStarted()
+        NavigationBarService.screenSaverInFront.value = true
         webViewRetryScope = CoroutineScope(Dispatchers.Main + Job())
         isFullscreen = true
         isInteractive = true
@@ -110,6 +111,7 @@ class ScreenSaverService : DreamService() {
 
     override fun onDreamingStopped() {
         super.onDreamingStopped()
+        NavigationBarService.screenSaverInFront.value = false
         webViewRetryScope?.cancel()
         webViewRetryScope = null
         stopImageTimer()

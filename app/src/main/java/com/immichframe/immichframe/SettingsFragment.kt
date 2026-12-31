@@ -2,6 +2,7 @@ package com.immichframe.immichframe
 
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -11,6 +12,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.widget.Toast
+import androidx.core.content.edit
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -130,27 +132,84 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
 
+        val chkNavigationBar =
+            findPreference<SwitchPreferenceCompat>(NavigationBarService.PREF_ENABLED)
+        val navigationBarService = findPreference<Preference>("navigationBarService")
+        val navigationBarOptions = listOfNotNull(
+            navigationBarService,
+            findPreference(NavigationBarService.PREF_HEIGHT),
+            findPreference(NavigationBarService.PREF_HANDLE_HEIGHT),
+            findPreference(NavigationBarService.PREF_AUTO_HIDE),
+        )
+        navigationBarOptions.forEach { it.isVisible = chkNavigationBar?.isChecked ?: false }
+        chkNavigationBar?.setOnPreferenceChangeListener { _, newValue ->
+            val value = newValue as Boolean
+            navigationBarOptions.forEach { it.isVisible = value }
+            if (value) {
+                // Never start out hidden from an earlier use
+                PreferenceManager.getDefaultSharedPreferences(requireContext()).edit {
+                    putBoolean(NavigationBarService.PREF_COLLAPSED, false)
+                }
+                if (NavigationBarService.isRunning.value != true) showNavigationBarServiceDialog()
+            }
+            true
+        }
+        navigationBarService?.setOnPreferenceClickListener {
+            openAndroidSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            true
+        }
+        NavigationBarService.isRunning.observe(this) { running ->
+            navigationBarService?.summary = if (running) {
+                "Active. Tap to open Android's accessibility settings."
+            } else {
+                "Not active, so the bar cannot be shown. Tap to open Android's accessibility " +
+                        "settings and turn on \"${getString(R.string.navigation_bar_service_label)}\"."
+            }
+        }
+
         val btnAndroidSettings = findPreference<Preference>("androidSettings")
         btnAndroidSettings?.setOnPreferenceClickListener {
-            val context = requireContext()
-
-            // Only show Toast + auto-return on Android 9 and below
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-                Toast.makeText(context, "Returning to app in 2 minutes…", Toast.LENGTH_LONG).show()
-
-                // Schedule return after 2 minutes
-                Handler(Looper.getMainLooper()).postDelayed({
-                    val returnIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                    returnIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    context.startActivity(returnIntent)
-                }, 2 * 60 * 1000)
-            }
-
-            // Launch Android settings
-            val intent = Intent(Settings.ACTION_SETTINGS)
-            startActivity(intent)
-
+            openAndroidSettings(Settings.ACTION_SETTINGS)
             true
+        }
+    }
+
+    private fun showNavigationBarServiceDialog() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Turn On Navigation Bar")
+            .setMessage(
+                "Android only lets an accessibility service press Back, Home and Recents, and only " +
+                        "you can turn it on.\n\nIn the next screen choose " +
+                        "\"${getString(R.string.navigation_bar_service_label)}\" and switch it on. " +
+                        "It does not read the screen or what you type."
+            )
+            .setPositiveButton("Open Settings") { _, _ ->
+                openAndroidSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+            .setNegativeButton("Not Now", null)
+            .show()
+    }
+
+    private fun openAndroidSettings(action: String) {
+        val context = requireContext()
+
+        try {
+            startActivity(Intent(action))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, "This device has no such settings screen.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // Only show Toast + auto-return on Android 9 and below
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            Toast.makeText(context, "Returning to app in 2 minutes…", Toast.LENGTH_LONG).show()
+
+            // Schedule return after 2 minutes
+            Handler(Looper.getMainLooper()).postDelayed({
+                val returnIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                returnIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                context.startActivity(returnIntent)
+            }, 2 * 60 * 1000)
         }
     }
 

@@ -53,6 +53,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.*
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.core.graphics.toColorInt
 import androidx.core.graphics.drawable.toDrawable
@@ -1059,6 +1060,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onScreenTurnedOn() {
+        // onPause left the navigation bar hidden when the screen went off. If something else came
+        // up instead of the slideshow, the bar has to be available there.
+        handler.postDelayed({
+            val isInteractive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+            if (isInteractive && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                NavigationBarService.slideshowInFront.value = false
+            }
+        }, 2000)
         // Manual power-button override: when the schedule has put the frame to sleep and the
         // user turns the screen on, temporarily show the frame without forcing it to stay on.
         if (isFrameInactive == true && !isManualOverride) {
@@ -1192,6 +1201,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        NavigationBarService.slideshowInFront.value = true
         hideSystemUI()
         // Re-evaluate the schedule whenever the activity returns to the foreground. This is
         // essential when the wake alarm brings an already-running instance forward (which does
@@ -1209,8 +1219,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        // When only the screen goes off, the slideshow is still what comes back
+        if ((getSystemService(POWER_SERVICE) as PowerManager).isInteractive) {
+            NavigationBarService.slideshowInFront.value = false
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        // Destroyed by the system, possibly with the screen off. When finishing, onPause has done
+        // this, and a new instance may already be in front.
+        if (!isFinishing) NavigationBarService.slideshowInFront.value = false
         rcpServer.stop()
         stopVideo()
         unregisterReceiver(screenStateReceiver)
