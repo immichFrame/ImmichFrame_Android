@@ -194,6 +194,9 @@ object Helpers {
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
 
+    fun isValidServerUrl(url: String?): Boolean =
+        url != null && url.trim().matches(Regex("^https?://.+"))
+
     fun isServerReachable(url: String): Boolean {
         return try {
             val request = Request.Builder()
