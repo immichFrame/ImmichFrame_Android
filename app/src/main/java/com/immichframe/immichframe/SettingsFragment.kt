@@ -118,9 +118,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val btnClose = findPreference<Preference>("closeSettings")
         btnClose?.setOnPreferenceClickListener {
             val url = PreferenceManager.getDefaultSharedPreferences(requireContext())
-                .getString("webview_url", "")?.trim()
-            val urlPattern = Regex("^https?://.+")
-            return@setOnPreferenceClickListener if (url.isNullOrEmpty() || !url.matches(urlPattern)) {
+                .getString("webview_url", "")
+            return@setOnPreferenceClickListener if (!Helpers.isValidServerUrl(url)) {
                 Toast.makeText(requireContext(), "Please enter a valid server URL.", Toast.LENGTH_LONG).show()
                 false
             } else {
@@ -142,7 +141,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 Handler(Looper.getMainLooper()).postDelayed({
                     val returnIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
                     returnIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    context.startActivity(returnIntent)
+                    // Started from this activity, Android 6 leaves the app behind the settings
+                    context.applicationContext.startActivity(returnIntent)
                 }, 2 * 60 * 1000)
             }
 

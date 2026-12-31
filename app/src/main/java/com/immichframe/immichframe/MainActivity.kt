@@ -138,8 +138,12 @@ class MainActivity : AppCompatActivity() {
     private var zoomAnimator: ObjectAnimator? = null
 
     private val settingsLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == RESULT_OK) {
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            // settingsAction() stopped the slideshow and preferences are saved as they change, so
+            // reload however the user left the settings: Close, Back, Home or the auto-return.
+            val url = PreferenceManager.getDefaultSharedPreferences(applicationContext)
+                .getString("webview_url", "")
+            if (Helpers.isValidServerUrl(url)) {
                 loadSettings()
             }
         }

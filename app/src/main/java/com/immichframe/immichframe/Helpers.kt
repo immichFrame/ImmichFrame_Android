@@ -9,6 +9,7 @@ import android.util.Base64
 import retrofit2.Call
 import retrofit2.http.GET
 import androidx.core.graphics.scale
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -193,6 +194,8 @@ object Helpers {
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
+
+    fun isValidServerUrl(url: String?): Boolean = url?.toHttpUrlOrNull() != null
 
     fun isServerReachable(url: String): Boolean {
         return try {
