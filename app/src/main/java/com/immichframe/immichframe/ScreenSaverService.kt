@@ -380,10 +380,11 @@ class ScreenSaverService : DreamService() {
         zoomAnimator?.cancel()
         zoomAnimator = ObjectAnimator.ofPropertyValuesHolder(
             imageView,
-            PropertyValuesHolder.ofFloat("scaleX", 1f, 1.2f),
-            PropertyValuesHolder.ofFloat("scaleY", 1f, 1.2f)
+            PropertyValuesHolder.ofFloat("scaleX", 1f, ZoomFrameRate.END_SCALE),
+            PropertyValuesHolder.ofFloat("scaleY", 1f, ZoomFrameRate.END_SCALE)
         )
         zoomAnimator?.duration = (serverSettings.interval * 1000).toLong()
+        zoomAnimator?.let { ZoomFrameRate.apply(it, this) }
         zoomAnimator?.start()
     }
 

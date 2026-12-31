@@ -3,4 +3,17 @@
     <string name="device_admin_description">Allows ImmichFrame to turn off the screen and let the
         device sleep during inactive hours defined in the Active Schedule.</string>
     <string name="active_schedule_always">Always active — tap to add rules</string>
+    <string name="zoom_frame_rate_summary">%s\nLower FPS uses less CPU and GPU. Automatic picks the lowest FPS
+        that still looks smooth, based on the screen size and how long each image is shown.</string>
+    <string name="zoom_frame_rate_automatic">Automatic on this screen: %1$d FPS (%2$d px, %3$d s per image)</string>
+    <string-array name="zoom_frame_rate_entries">
+        <item>Automatic</item>
+        <item>Custom</item>
+        <item>Unlimited</item>
+    </string-array>
+    <string-array name="zoom_frame_rate_values" translatable="false">
+        <item>auto</item>
+        <item>custom</item>
+        <item>unlimited</item>
+    </string-array>
 </resources>
